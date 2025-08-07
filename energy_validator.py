@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
 from datetime import datetime
+import io
 
 # Streamlit app title
 st.title("Energy Reading Validator")
@@ -9,11 +10,13 @@ st.title("Energy Reading Validator")
 uploaded_file = st.file_uploader("Upload Excel file", type=["xlsx"])
 
 if uploaded_file is not None:
-    # Read the Excel file
-    df = pd.read_excel(uploaded_file, sheet_name="PivotData - 07-08-2025 09-46")
+    # Read the Excel file with dynamic sheet detection
+    excel_file = pd.ExcelFile(uploaded_file)
+    sheet_name = st.selectbox("Select sheet", excel_file.sheet_names, index=0)
+    df = pd.read_excel(uploaded_file, sheet_name=sheet_name)
     
     # Initialize list to store results
-    result_list = []
+    result_data = []
     
     # Identify the data columns (skip MPAN and Space, start from the third column)
     data_columns = df.columns[2:]  # Dynamically get all columns after MPAN and Space
@@ -33,16 +36,28 @@ if uploaded_file is not None:
                     date_obj = datetime.strptime(date_str, "%A %B %d %Y")
                     formatted_date = date_obj.strftime("%Y%m%d")
                     
-                    # Create MPAN_date pair
-                    pair = f"{mpan}_{formatted_date}"
-                    result_list.append(pair)
+                    # Append result as a row (MPAN, DATE, Energy Value)
+                    result_data.append([mpan, formatted_date, energy_value])
                 except ValueError as e:
                     st.warning(f"Error parsing date {date_str} for MPAN {mpan}: {e}")
     
-    # Display results
-    if result_list:
-        st.write("MPAN-Date pairs where energy reading is not 48:")
-        output_text = "\n".join(result_list)
-        st.text_area("Copy-paste this list:", output_text, height=300)
+    # Convert results to DataFrame
+    if result_data:
+        result_df = pd.DataFrame(result_data, columns=["MPAN", "DATE", "Energy Value"])
+        
+        # Create a download buffer
+        output = io.BytesIO()
+        with pd.ExcelWriter(output, engine='openpyxl') as writer:
+            result_df.to_excel(writer, index=False, sheet_name="Anomalies")
+        output.seek(0)
+        
+        # Provide download button
+        st.write("Anomalies where energy reading is not 48:")
+        st.download_button(
+            label="Download Excel file",
+            data=output,
+            file_name="energy_anomalies.xlsx",
+            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        )
     else:
         st.write("All energy readings are 48 or no anomalies found.")
