@@ -29,7 +29,8 @@ if uploaded_file is not None:
         # Check energy readings for all data columns
         for col in data_columns:
             energy_value = row[col]
-            if pd.notna(energy_value) and energy_value != 48:
+            # Check for NaN (null) or value not equal to 48
+            if pd.isna(energy_value) or (pd.notna(energy_value) and energy_value != 48):
                 # Convert date from column header to YYYYMMDD format
                 date_str = col.replace(", ", " ")  # Remove comma for parsing
                 try:
@@ -37,6 +38,7 @@ if uploaded_file is not None:
                     formatted_date = date_obj.strftime("%Y%m%d")
                     
                     # Append result as a row (MPAN, DATE, Energy Value)
+                    # Use energy_value directly, which will be NaN for null cases
                     result_data.append([mpan, formatted_date, energy_value])
                 except ValueError as e:
                     st.warning(f"Error parsing date {date_str} for MPAN {mpan}: {e}")
@@ -52,7 +54,7 @@ if uploaded_file is not None:
         output.seek(0)
         
         # Provide download button
-        st.write("Anomalies where energy reading is not 48:")
+        st.write("Anomalies where energy reading is null or not 48:")
         st.download_button(
             label="Download Excel file",
             data=output,
@@ -60,4 +62,4 @@ if uploaded_file is not None:
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         )
     else:
-        st.write("All energy readings are 48 or no anomalies found.")
+        st.write("All energy readings are 48 or no anomalies (null values) found.")
